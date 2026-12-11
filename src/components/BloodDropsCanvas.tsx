@@ -23,13 +23,25 @@ export const BloodDropsCanvas: React.FC = () => {
 
     let animationFrameId: number;
     let isRunning = true;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    const resizeCanvas = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resizeCanvas();
 
     const handleResize = () => {
       if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      resizeCanvas();
     };
     window.addEventListener('resize', handleResize, { passive: true });
 
@@ -89,15 +101,21 @@ export const BloodDropsCanvas: React.FC = () => {
       c.fill();
     };
 
-    const animate = () => {
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
       if (!isRunning) return;
+      // Normalize to 60Hz baseline so 90/120/144Hz displays stay smooth at consistent speed
+      const dt = Math.min((now - lastTime) / 16.6667, 3);
+      lastTime = now;
+
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
-        d.wobble += d.wobbleSpeed;
-        d.y -= d.speedY;
-        d.x += Math.sin(d.wobble) * 0.25 + d.speedX;
+        d.wobble += d.wobbleSpeed * dt;
+        d.y -= d.speedY * dt;
+        d.x += (Math.sin(d.wobble) * 0.25 + d.speedX) * dt;
 
         if (d.y < -30) {
           d.y = height + 30;
@@ -128,6 +146,7 @@ export const BloodDropsCanvas: React.FC = () => {
       } else {
         if (!isRunning) {
           isRunning = true;
+          lastTime = performance.now();
           animationFrameId = requestAnimationFrame(animate);
         }
       }

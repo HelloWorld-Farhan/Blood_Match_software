@@ -40,6 +40,7 @@ import {
   markAlertsReadApi,
   getWebSocketUrl
 } from '../services/api';
+import { authService } from '../services/authService';
 import { getInitials } from '../utils/countryCodes';
 import { Donor } from '../types';
 
@@ -343,9 +344,38 @@ export default function Layout() {
               }
               loadAlerts();
               updateStats();
-            } else if (data.type === 'DONOR_CREATED' || data.type === 'COMPATIBLE_DONOR_ARRIVED' || data.type === 'EMERGENCY_CREATED' || data.type === 'EMERGENCY_FULFILLED') {
+            } else if (data.type === 'DONOR_CREATED' || data.type === 'COMPATIBLE_DONOR_ARRIVED' || data.type === 'EMERGENCY_CREATED' || data.type === 'EMERGENCY_FULFILLED' || data.type === 'EMERGENCY_UPDATED') {
               loadAlerts();
               updateStats();
+              window.dispatchEvent(new CustomEvent('bloodmatch_donors_updated'));
+              window.dispatchEvent(new CustomEvent('bloodmatch_requests_updated'));
+            } else if (data.type === 'INVENTORY_UPDATED') {
+              updateStats();
+              window.dispatchEvent(new CustomEvent('bloodmatch_inventory_updated'));
+            } else if (data.type === 'AVATAR_UPDATED' && data.user_email && userEmail && data.user_email.toLowerCase() === userEmail.toLowerCase()) {
+              const raw = data.photo_url || '';
+              const nextUrl = raw ? (raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`) : null;
+              if (nextUrl) {
+                localStorage.setItem('bloodmatch_user_avatar', nextUrl);
+                sessionStorage.setItem('bloodmatch_user_avatar', nextUrl);
+              } else {
+                localStorage.removeItem('bloodmatch_user_avatar');
+                sessionStorage.removeItem('bloodmatch_user_avatar');
+              }
+              setAvatar(nextUrl);
+              window.dispatchEvent(new CustomEvent('user_avatar_updated', { detail: { photoUrl: nextUrl } }));
+            } else if (data.type === 'PROFILE_UPDATED' && data.user_email && userEmail && data.user_email.toLowerCase() === userEmail.toLowerCase() && data.user) {
+              if (data.user.full_name) {
+                localStorage.setItem('bloodmatch_user_name', data.user.full_name);
+                sessionStorage.setItem('bloodmatch_user_name', data.user.full_name);
+              }
+              if (data.user.phone) {
+                localStorage.setItem('bloodmatch_user_phone', data.user.phone);
+                sessionStorage.setItem('bloodmatch_user_phone', data.user.phone);
+              }
+              window.dispatchEvent(new CustomEvent('bloodmatch_profile_updated'));
+            } else if (data.type === 'SESSION_UPDATED') {
+              window.dispatchEvent(new CustomEvent('bloodmatch_sessions_updated'));
             }
           } catch { }
         };
@@ -540,21 +570,8 @@ export default function Layout() {
     };
   }, [sidebarOpen]);
 
-  const handleLogout = async () => {
-    try {
-      await apiClient.post('/api/auth/logout', {});
-    } catch { }
-    sessionStorage.clear();
-    localStorage.removeItem('bloodmatch_auth');
-    localStorage.removeItem('bloodmatch_auth_token');
-    localStorage.removeItem('bloodmatch_user_name');
-    localStorage.removeItem('bloodmatch_user_email');
-    localStorage.removeItem('bloodmatch_user_phone');
-    localStorage.removeItem('bloodmatch_user_role');
-    localStorage.removeItem('bloodmatch_user_facility');
-    localStorage.removeItem('bloodmatch_member_id');
-    localStorage.removeItem('bloodmatch_user_avatar');
-    window.location.replace('/login');
+  const handleLogout = () => {
+    authService.logout();
   };
 
   const navItems = [

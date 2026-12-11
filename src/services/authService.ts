@@ -3,7 +3,7 @@
  * Comprehensive typed client combining all 9 security, persistence, and disaster-recovery layers.
  */
 
-import { apiClient, ApiResponse } from './api';
+import { apiClient, ApiResponse, API_BASE_URL } from './api';
 import { 
   AuthUser, 
   AuthResponse, 
@@ -338,14 +338,30 @@ export const authService = {
   },
 
   logout() {
-    sessionStorage.removeItem('bloodmatch_auth');
-    sessionStorage.removeItem('bloodmatch_auth_token');
-    sessionStorage.removeItem('bloodmatch_user_name');
-    sessionStorage.removeItem('bloodmatch_user_email');
-    sessionStorage.removeItem('bloodmatch_user_role');
-    sessionStorage.removeItem('bloodmatch_user_phone');
-    sessionStorage.removeItem('bloodmatch_user_facility');
-    window.location.href = '/login';
+    if (typeof window !== 'undefined') {
+      const token = sessionStorage.getItem('bloodmatch_auth_token') || localStorage.getItem('bloodmatch_auth_token');
+      fetch(`${API_BASE_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        keepalive: true
+      }).catch(() => {});
+
+      sessionStorage.clear();
+      [
+        'bloodmatch_auth',
+        'bloodmatch_auth_token',
+        'bloodmatch_user_name',
+        'bloodmatch_user_email',
+        'bloodmatch_user_phone',
+        'bloodmatch_user_role',
+        'bloodmatch_user_facility',
+        'bloodmatch_member_id',
+        'bloodmatch_user_avatar',
+        'bloodmatch_2fa_enabled',
+        'bloodmatch_verified_emails'
+      ].forEach(key => localStorage.removeItem(key));
+      window.location.replace('/login');
+    }
   },
 
   isAuthenticated(): boolean {
