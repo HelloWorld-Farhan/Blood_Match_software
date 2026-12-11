@@ -72,13 +72,27 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard')) {
       return false;
     }
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.add('is-loading');
+      document.body.classList.add('is-loading');
+      window.scrollTo(0, 0);
+    }
     return true;
   });
   const [isApertureOpening, setIsApertureOpening] = useState(false);
 
+  const resetScrollToTop = () => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  };
+
   const handleOpeningChange = (opening: boolean) => {
     setIsApertureOpening(opening);
     if (opening) {
+      resetScrollToTop();
       document.documentElement.classList.remove('is-loading');
       document.body.classList.remove('is-loading');
       if (typeof window !== 'undefined') {
@@ -89,6 +103,7 @@ export default function App() {
 
   const handlePreloaderComplete = () => {
     setShowPreloader(false);
+    resetScrollToTop();
     if (typeof window !== 'undefined') {
       sessionStorage.setItem('bloodmatch_preloader_done', 'true');
       window.dispatchEvent(new CustomEvent('bloodmatch_preloader_complete'));

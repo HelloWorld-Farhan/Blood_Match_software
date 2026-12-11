@@ -77,8 +77,10 @@ export const BloodPreloader: React.FC<BloodPreloaderProps> = ({ onComplete, onOp
     isFinishedRef.current = true;
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     document.documentElement.classList.remove('is-loading');
+    document.documentElement.classList.remove('is-loading');
     document.body.classList.remove('is-loading');
     if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
       sessionStorage.setItem('bloodmatch_preloader_done', 'true');
       window.dispatchEvent(new CustomEvent('bloodmatch_preloader_complete'));
     }

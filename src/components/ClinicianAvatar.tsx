@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getInitials } from '../utils/countryCodes';
+import { apiClient } from '../services/api';
 
 interface ClinicianAvatarProps {
   src?: string | null;
@@ -13,9 +14,8 @@ interface ClinicianAvatarProps {
 /**
  * ClinicianAvatar: Bulletproof profile picture component.
  * - Displays user photo with zero latency when available.
- * - If the image fails to load, is broken, or is absent, seamlessly
- *   falls back to the user's initials (e.g. "CC" for Clinical Coordinator).
- * - Completely prevents the browser from showing a broken image logo or icon.
+ * - If the primary R2 URL fails, automatically fetches the authenticated
+ *   /api/v1/auth/avatar/data fallback once before falling back to initials.
  */
 export function ClinicianAvatar({
   src,
@@ -26,14 +26,39 @@ export function ClinicianAvatar({
   alt = 'Clinician Avatar',
 }: ClinicianAvatarProps) {
   const [hasError, setHasError] = useState(false);
+  const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
+  const [triedBackendFallback, setTriedBackendFallback] = useState(false);
 
-  // Automatically reset error state whenever src changes
   useEffect(() => {
     setHasError(false);
+    setFallbackSrc(null);
+    setTriedBackendFallback(false);
   }, [src]);
 
   const initials = getInitials(name);
-  const cleanSrc = (src || '').trim();
+  const cleanSrc = (fallbackSrc || src || '').trim();
+
+  const handleImgError = () => {
+    if (!triedBackendFallback && typeof window !== 'undefined') {
+      const token = sessionStorage.getItem('bloodmatch_auth_token') || localStorage.getItem('bloodmatch_auth_token');
+      if (token) {
+        setTriedBackendFallback(true);
+        apiClient.get<{ data_url?: string; dataUrl?: string }>('/api/v1/auth/avatar/data').then((res) => {
+          const url = res.data?.data_url || res.data?.dataUrl;
+          if (res.ok && url) {
+            setFallbackSrc(url);
+            localStorage.setItem('bloodmatch_user_avatar', url);
+            sessionStorage.setItem('bloodmatch_user_avatar', url);
+            setHasError(false);
+          } else {
+            setHasError(true);
+          }
+        }).catch(() => setHasError(true));
+        return;
+      }
+    }
+    setHasError(true);
+  };
 
   if (!cleanSrc || hasError) {
     return (
@@ -48,8 +73,9 @@ export function ClinicianAvatar({
       src={cleanSrc}
       alt={alt}
       className={imgClassName}
-      onError={() => setHasError(true)}
+      onError={handleImgError}
       loading="eager"
+      decoding="async"
     />
   );
 }

@@ -101,6 +101,7 @@ export const AmbientBackgroundVideo: React.FC<AmbientBackgroundVideoProps> = ({
         <img
           src={posterSrc}
           alt="Ambient Background"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
       )}
@@ -111,6 +112,7 @@ export const AmbientBackgroundVideo: React.FC<AmbientBackgroundVideoProps> = ({
         key={videoSrc}
         src={videoSrc}
         poster={posterSrc}
+        autoPlay
         loop
         muted
         playsInline

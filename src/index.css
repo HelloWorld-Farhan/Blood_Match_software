@@ -136,11 +136,13 @@ html {
 html.is-loading,
 body.is-loading {
   overflow: hidden !important;
-  height: 100vh !important;
+  height: 100dvh !important;
   width: 100% !important;
   max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
+  touch-action: none !important;
+  overscroll-behavior: none !important;
 }
 
 * {
@@ -168,21 +170,23 @@ body {
   width: 100% !important;
 }
 
-/* Main Site Root Hardware-Accelerated Opening (Butter-Smooth 60 FPS with ZERO Shake or Jolt) */
+/* Main Site Root Hardware-Accelerated Opening (Butter-Smooth 120Hz+ with ZERO Flash or Jolt) */
 #site-root {
   min-height: 100vh;
   width: 100% !important;
   max-width: 100% !important;
   overflow-x: hidden !important;
-  opacity: 1;
+  opacity: 0;
+  pointer-events: none;
   transform: translateZ(0) !important;
   backface-visibility: hidden;
-  transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity;
 }
 
 #site-root.ready {
   opacity: 1 !important;
+  pointer-events: auto !important;
   transform: translateZ(0) !important;
 }
 

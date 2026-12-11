@@ -179,38 +179,38 @@ export default function Layout() {
 
   // Clinician Avatar
   const [avatar, setAvatar] = useState<string | null>(
-    () => localStorage.getItem('bloodmatch_user_avatar') || null
+    () => localStorage.getItem('bloodmatch_user_avatar') || sessionStorage.getItem('bloodmatch_user_avatar') || null
   );
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
 
   // Cross-Device Cloud Sync Hydration & Profile Real-time Fetch on mount
   useEffect(() => {
-    if (userEmail) {
-      // 1. Sync from master telemetry
-      apiClient.get(`/api/v1/sync/all?user_email=${encodeURIComponent(userEmail)}`).then((res) => {
-        if (res.ok && res.data?.photoUrl) {
-          const raw = res.data.photoUrl;
-          const photoUrl = raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`;
-          setAvatar(photoUrl);
-          localStorage.setItem('bloodmatch_user_avatar', photoUrl);
-          sessionStorage.setItem('bloodmatch_user_avatar', photoUrl);
-        }
-      }).catch(() => { });
+    if (!userEmail) return;
 
-      // 2. Fallback check profile me if avatar not cached
-      if (!avatar) {
-        apiClient.get('/api/auth/me').then((res) => {
-          if (res.ok && res.data?.user?.photo_url) {
-            const raw = res.data.user.photo_url;
-            const photoUrl = raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`;
-            setAvatar(photoUrl);
-            localStorage.setItem('bloodmatch_user_avatar', photoUrl);
-            sessionStorage.setItem('bloodmatch_user_avatar', photoUrl);
+    const applyAvatarIfChanged = (raw?: string | null) => {
+      if (!raw) return;
+      const currentStored = localStorage.getItem('bloodmatch_user_avatar') || sessionStorage.getItem('bloodmatch_user_avatar');
+      const currentBase = currentStored ? currentStored.split('?v=')[0] : null;
+      const nextUrl = raw.startsWith('data:') || currentBase === raw ? (currentStored || raw) : raw;
+      setAvatar(nextUrl);
+      localStorage.setItem('bloodmatch_user_avatar', nextUrl);
+      sessionStorage.setItem('bloodmatch_user_avatar', nextUrl);
+    };
+
+    // 1. Sync from master telemetry
+    apiClient.get(`/api/v1/sync/all?user_email=${encodeURIComponent(userEmail)}`).then((res) => {
+      if (res.ok && res.data?.photoUrl) {
+        applyAvatarIfChanged(res.data.photoUrl);
+      } else if (!localStorage.getItem('bloodmatch_user_avatar')) {
+        // 2. Fallback check profile me if avatar not cached
+        apiClient.get('/api/auth/me').then((meRes) => {
+          if (meRes.ok && meRes.data?.user?.photo_url) {
+            applyAvatarIfChanged(meRes.data.user.photo_url);
           }
         }).catch(() => { });
       }
-    }
-  }, [userEmail, avatar]);
+    }).catch(() => { });
+  }, [userEmail]);
 
   // Immediate "Apply Everywhere" UI Updates (Zero Page Refresh, zero latency)
   useEffect(() => {
@@ -865,7 +865,7 @@ export default function Layout() {
           fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-[100dvh] max-h-[100dvh]
           bg-white border-r border-[#D9C7C2] p-3 sm:p-4
           overflow-y-auto no-scrollbar shadow-2xl
-          transition-transform duration-300 ease-in-out lg:hidden
+          transform-gpu will-change-transform transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:hidden
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'}
         `}
       >
@@ -1257,7 +1257,10 @@ export default function Layout() {
         </aside>
 
         {/* Center Content Router Outlet: Scrollable with ambient video visible in background */}
-        <main className="flex-1 h-full min-w-0 overflow-y-auto overscroll-contain no-scrollbar px-3 sm:px-6 lg:px-8 py-3.5 lg:py-5 pb-3 sm:pb-4 relative z-10">
+        <main
+          className="flex-1 h-full min-w-0 overflow-y-auto overscroll-contain no-scrollbar px-3 sm:px-6 lg:px-8 py-3.5 lg:py-5 pb-3 sm:pb-4 relative z-10"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
