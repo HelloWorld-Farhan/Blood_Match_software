@@ -23,7 +23,7 @@ import {
 import { BloodDropsCanvas } from '../components/BloodDropsCanvas';
 import { AmbientBackgroundVideo } from '../components/AmbientBackgroundVideo';
 import { COUNTRY_CODES, validatePhoneNumber, validateEmail, checkPasswordCriteria } from '../utils/countryCodes';
-import { apiClient, getPersistentDeviceId } from '../services/api';
+import { apiClient, getPersistentDeviceId, prewarmBackend } from '../services/api';
 
 const cleanClinicianName = (rawName?: string | null): string => {
   if (!rawName) return 'Clinician';
@@ -57,6 +57,11 @@ export default function Signup() {
   // Real-time password criteria evaluation
   const passwordCriteria = useMemo(() => checkPasswordCriteria(password), [password]);
   const passwordsMatch = password.length > 0 && password === confirmPassword;
+
+  // Pre-warm backend on mount so Render wakes up before form submission
+  useEffect(() => {
+    prewarmBackend();
+  }, []);
 
   // Seamless auto-play video reference with preloader synchronization
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
@@ -206,7 +211,7 @@ export default function Signup() {
         email: email.trim(),
         phone: `${countryDialCode} ${phone.trim()}`,
         password
-      });
+      }, { timeoutMs: 25000, retries: 2 });
 
       setIsLoading(false);
 
@@ -290,7 +295,7 @@ export default function Signup() {
         email: email.trim(),
         otp_code: fullCode,
         device_id: deviceId
-      });
+      }, { timeoutMs: 25000, retries: 2 });
 
       setIsLoading(false);
 
@@ -335,7 +340,7 @@ export default function Signup() {
       <video
         src="/287987.mp4"
         poster="/287987_poster.jpg"
-        preload="auto"
+        preload="metadata"
         muted
         playsInline
         className="hidden"

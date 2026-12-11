@@ -1,16 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { BloodPreloader } from './components/BloodPreloader';
 
 import Login from './pages/Login';
 import Signup from './pages/Signup';
-import Layout from './components/Layout';
-import { Dashboard } from './components/Dashboard';
-import CompatibilityMatrix from './components/CompatibilityMatrix';
-import EmergencyRequests from './components/EmergencyRequests';
-import DonorRegistry from './components/DonorRegistry';
-import InventoryManager from './components/InventoryManager';
-import Settings from './components/Settings';
+
+const Layout = lazy(() => import('./components/Layout'));
+const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const CompatibilityMatrix = lazy(() => import('./components/CompatibilityMatrix'));
+const EmergencyRequests = lazy(() => import('./components/EmergencyRequests'));
+const DonorRegistry = lazy(() => import('./components/DonorRegistry'));
+const InventoryManager = lazy(() => import('./components/InventoryManager'));
+const Settings = lazy(() => import('./components/Settings'));
 
 /**
  * Universal ScrollToTop: Automatically scrolls viewport and main content containers
@@ -38,7 +39,8 @@ function ScrollToTop() {
 
 function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<div className="min-h-screen bg-[#F5F1EF]" />}>
+      <Routes>
       {/* Authentication Routes */}
       <Route path="/" element={<Login />} />
       <Route path="/login" element={<Login />} />
@@ -58,7 +60,8 @@ function AppRoutes() {
 
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 

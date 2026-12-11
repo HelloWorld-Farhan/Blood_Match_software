@@ -25,18 +25,39 @@ export interface ApiResponse<T = any> {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+let prewarmAttempted = false;
+
+/**
+ * Non-blocking backend wake-up ping for Render free-tier cold starts.
+ * Safe to call on Login/Signup mount; executes at most once per page load.
+ */
+export function prewarmBackend(): void {
+  if (prewarmAttempted || typeof window === 'undefined') return;
+  prewarmAttempted = true;
+  const url = `${API_BASE_URL}/health`;
+  fetch(url, { method: 'GET', cache: 'no-store' }).catch(() => {});
+}
+
+function formatNetworkError(err: any, fallback: string): string {
+  const msg = typeof err?.message === 'string' ? err.message : '';
+  if (!msg || /signal is aborted|aborted without reason|aborterror|the operation was aborted/i.test(msg)) {
+    return 'Server is waking up or taking too long to respond. Please try again in a moment.';
+  }
+  return msg || fallback;
+}
+
 /**
  * Executes fetch with exponential backoff retry to seamlessly absorb cloud container spin-up cold starts.
- * Intercepts TypeError ("Failed to fetch") and gateway errors (502, 503, 504).
+ * Intercepts TypeError ("Failed to fetch"), timeouts, and gateway errors (502, 503, 504).
  */
 export async function fetchWithRetry(
   endpoint: string,
   options: ApiRequestOptions = {}
 ): Promise<Response> {
   const {
-    timeoutMs = 12000,
-    retries = 1,
-    baseDelayMs = 800,
+    timeoutMs = 20000,
+    retries = 2,
+    baseDelayMs = 1000,
     skipAuth = false,
     headers: customHeaders = {},
     ...fetchOptions
@@ -76,7 +97,11 @@ export async function fetchWithRetry(
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort('Request timeout');
+    }, timeoutMs);
 
     try {
       const response = await fetch(url, {
@@ -99,12 +124,13 @@ export async function fetchWithRetry(
       clearTimeout(timeoutId);
       lastError = err;
 
-      // Never retry on deliberate aborts or cancellations
-      if (err?.name === 'AbortError' || controller.signal.aborted) {
+      // Never retry on external caller aborts; DO retry when our own timeout fired (cold-start absorption)
+      if (!timedOut && (err?.name === 'AbortError' || controller.signal.aborted)) {
         throw err;
       }
 
       const isNetworkError =
+        timedOut ||
         err instanceof TypeError ||
         err?.message?.includes('Failed to fetch') ||
         err?.message?.includes('NetworkError');
@@ -113,6 +139,10 @@ export async function fetchWithRetry(
         const backoff = baseDelayMs * Math.pow(2, attempt) + Math.random() * 200;
         await sleep(backoff);
         continue;
+      }
+
+      if (timedOut) {
+        throw new Error('Server is waking up or taking too long to respond. Please try again in a moment.');
       }
 
       throw err;
@@ -153,7 +183,7 @@ export const apiClient = {
     } catch (err: any) {
       return {
         data: null,
-        error: err?.message || 'Connection failure. Please check your network.',
+        error: formatNetworkError(err, 'Connection failure. Please check your network.'),
         status: 0,
         ok: false
       };
@@ -178,7 +208,7 @@ export const apiClient = {
     } catch (err: any) {
       return {
         data: null,
-        error: err?.message || 'Connection failure. Please check your network.',
+        error: formatNetworkError(err, 'Connection failure. Please check your network.'),
         status: 0,
         ok: false
       };
@@ -203,7 +233,7 @@ export const apiClient = {
     } catch (err: any) {
       return {
         data: null,
-        error: err?.message || 'Connection failure. Please check your network.',
+        error: formatNetworkError(err, 'Connection failure. Please check your network.'),
         status: 0,
         ok: false
       };
@@ -228,7 +258,7 @@ export const apiClient = {
     } catch (err: any) {
       return {
         data: null,
-        error: err?.message || 'Connection failure. Please check your network.',
+        error: formatNetworkError(err, 'Connection failure. Please check your network.'),
         status: 0,
         ok: false
       };
@@ -248,7 +278,7 @@ export const apiClient = {
     } catch (err: any) {
       return {
         data: null,
-        error: err?.message || 'Connection failure. Please check your network.',
+        error: formatNetworkError(err, 'Connection failure. Please check your network.'),
         status: 0,
         ok: false
       };

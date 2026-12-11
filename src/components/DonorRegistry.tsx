@@ -2323,7 +2323,7 @@ export default function DonorRegistry() {
               {/* Detailed Clinical Metrics Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                 {/* Verified Phone Card with Click-to-Copy and Animation */}
-                <div 
+                <div
                   onClick={(e) => handleCopyField(donor.phone, donor.id, 'phone', e)}
                   role="button"
                   tabIndex={0}
@@ -2365,7 +2365,7 @@ export default function DonorRegistry() {
                 </div>
 
                 {/* Verified Email Card with Click-to-Copy and Animation */}
-                <div 
+                <div
                   onClick={(e) => handleCopyField(donor.email, donor.id, 'email', e)}
                   role="button"
                   tabIndex={0}

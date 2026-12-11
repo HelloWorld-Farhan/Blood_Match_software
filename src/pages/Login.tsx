@@ -22,7 +22,7 @@ import { BloodDropsCanvas } from '../components/BloodDropsCanvas';
 import { AmbientBackgroundVideo } from '../components/AmbientBackgroundVideo';
 import { validateEmail, COUNTRY_CODES, parsePhoneNumberWithCountry } from '../utils/countryCodes';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
-import { apiClient, getPersistentDeviceId } from '../services/api';
+import { apiClient, getPersistentDeviceId, prewarmBackend } from '../services/api';
 
 export const CountryFlagIcon: React.FC<{ code: string; flagEmoji?: string; className?: string }> = ({ code, flagEmoji, className = "w-4 h-3" }) => {
   if (code === 'IN') {
@@ -83,6 +83,52 @@ const cleanClinicianName = (name?: string | null): string => {
   const stripped = name.replace(/^(?:Dr\.?|Doctor|Prof\.?|Mr\.?|Mrs\.?|Ms\.?)\s+/i, '').trim();
   return stripped || 'Clinician';
 };
+
+function persistLoginSession(data: any, fallbackEmail: string, force2faEnabled?: boolean) {
+  const userEmail = data.user?.email || (fallbackEmail.includes('@') ? fallbackEmail : 'clinician@bloodmatch.io');
+  const cleanName = cleanClinicianName(data.user?.full_name);
+  const memberId = data.user?.member_id || ('BM-' + (data.user?.id || '9481NX01').replace(/-/g, '').slice(0, 8).toUpperCase());
+
+  sessionStorage.setItem('bloodmatch_auth', 'true');
+  sessionStorage.setItem('bloodmatch_auth_token', data.access_token);
+  sessionStorage.setItem('bloodmatch_user_email', userEmail);
+  sessionStorage.setItem('bloodmatch_user_name', cleanName);
+  sessionStorage.setItem('bloodmatch_member_id', memberId);
+
+  localStorage.setItem('bloodmatch_auth', 'true');
+  localStorage.setItem('bloodmatch_auth_token', data.access_token);
+  localStorage.setItem('bloodmatch_user_email', userEmail);
+  localStorage.setItem('bloodmatch_user_name', cleanName);
+  localStorage.setItem('bloodmatch_member_id', memberId);
+
+  if (force2faEnabled) {
+    localStorage.setItem('bloodmatch_2fa_enabled', 'true');
+    sessionStorage.setItem('bloodmatch_2fa_enabled', 'true');
+  } else if (typeof data.user?.is_2fa_enabled === 'boolean') {
+    const val = data.user.is_2fa_enabled ? 'true' : 'false';
+    localStorage.setItem('bloodmatch_2fa_enabled', val);
+    sessionStorage.setItem('bloodmatch_2fa_enabled', val);
+  }
+
+  if (data.user?.phone) {
+    localStorage.setItem('bloodmatch_user_phone', data.user.phone);
+    sessionStorage.setItem('bloodmatch_user_phone', data.user.phone);
+  }
+  if (Array.isArray(data.user?.saved_phones)) {
+    const userKey = `bloodmatch_saved_phones_${userEmail.trim().toLowerCase()}`;
+    localStorage.setItem(userKey, JSON.stringify(data.user.saved_phones));
+  }
+  if (Array.isArray(data.user?.verified_emails)) {
+    localStorage.setItem('bloodmatch_verified_emails', JSON.stringify(data.user.verified_emails));
+  }
+  if (data.user?.photo_url) {
+    const raw = data.user.photo_url;
+    const cacheBusted = raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`;
+    localStorage.setItem('bloodmatch_user_avatar', cacheBusted);
+    sessionStorage.setItem('bloodmatch_user_avatar', cacheBusted);
+    window.dispatchEvent(new CustomEvent('user_avatar_updated', { detail: { photoUrl: cacheBusted } }));
+  }
+}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -271,6 +317,7 @@ export default function Login() {
 
   // Guard against browser Back button navigating back to logged out dashboard sessions
   useEffect(() => {
+    prewarmBackend();
     const isAuth = sessionStorage.getItem('bloodmatch_auth') === 'true' || localStorage.getItem('bloodmatch_auth') === 'true';
     if (isAuth) {
       navigate('/dashboard', { replace: true });
@@ -424,7 +471,7 @@ export default function Login() {
         device_id: deviceId,
         device_name: `${navigator.platform || 'Workstation'} Browser`,
         remember_device: rememberMe
-      });
+      }, { timeoutMs: 25000, retries: 2 });
 
       setIsLoading(false);
 
@@ -449,46 +496,7 @@ export default function Login() {
 
       // Direct Authentication Success
       if (res.data?.access_token) {
-        const userEmail = res.data.user?.email || (trimmedVal.includes('@') ? trimmedVal : 'clinician@bloodmatch.io');
-        sessionStorage.setItem('bloodmatch_auth', 'true');
-        sessionStorage.setItem('bloodmatch_auth_token', res.data.access_token);
-        localStorage.setItem('bloodmatch_auth', 'true');
-        localStorage.setItem('bloodmatch_auth_token', res.data.access_token);
-        const cleanName = cleanClinicianName(res.data.user?.full_name);
-        sessionStorage.setItem('bloodmatch_user_email', userEmail);
-        sessionStorage.setItem('bloodmatch_user_name', cleanName);
-        const memberId = res.data.user?.member_id || ('BM-' + (res.data.user?.id || '9481NX01').replace(/-/g, '').slice(0, 8).toUpperCase());
-        sessionStorage.setItem('bloodmatch_member_id', memberId);
-        localStorage.setItem('bloodmatch_member_id', memberId);
-        localStorage.setItem('bloodmatch_user_email', userEmail);
-        localStorage.setItem('bloodmatch_user_name', cleanName);
-        if (typeof res.data.user?.is_2fa_enabled === 'boolean') {
-          localStorage.setItem('bloodmatch_2fa_enabled', res.data.user.is_2fa_enabled ? 'true' : 'false');
-          sessionStorage.setItem('bloodmatch_2fa_enabled', res.data.user.is_2fa_enabled ? 'true' : 'false');
-        }
-
-        // Cross-Device Synced User Phone Numbers & Emails
-        if (res.data.user?.phone) {
-          localStorage.setItem('bloodmatch_user_phone', res.data.user.phone);
-          sessionStorage.setItem('bloodmatch_user_phone', res.data.user.phone);
-        }
-        if (Array.isArray(res.data.user?.saved_phones)) {
-          const userKey = `bloodmatch_saved_phones_${(res.data.user?.email || email).trim().toLowerCase()}`;
-          localStorage.setItem(userKey, JSON.stringify(res.data.user.saved_phones));
-        }
-        if (Array.isArray(res.data.user?.verified_emails)) {
-          localStorage.setItem('bloodmatch_verified_emails', JSON.stringify(res.data.user.verified_emails));
-        }
-
-        // Cross-Device Cloud Sync Hydration on Login (Zero latency)
-        if (res.data.user?.photo_url) {
-          const raw = res.data.user.photo_url;
-          const cacheBusted = raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`;
-          localStorage.setItem('bloodmatch_user_avatar', cacheBusted);
-          sessionStorage.setItem('bloodmatch_user_avatar', cacheBusted);
-          window.dispatchEvent(new CustomEvent('user_avatar_updated', { detail: { photoUrl: cacheBusted } }));
-        }
-
+        persistLoginSession(res.data, trimmedVal);
         navigate('/dashboard');
       } else {
         setLoginError('Authentication failed: Missing security token.');
@@ -520,7 +528,7 @@ export default function Login() {
         device_id: deviceId,
         device_name: `${navigator.platform || 'Workstation'} Browser`,
         remember_device: rememberMe
-      });
+      }, { timeoutMs: 25000, retries: 2 });
 
       setIsLoading(false);
 
@@ -530,41 +538,7 @@ export default function Login() {
       }
 
       if (res.data?.access_token) {
-        sessionStorage.setItem('bloodmatch_auth', 'true');
-        sessionStorage.setItem('bloodmatch_auth_token', res.data.access_token);
-        localStorage.setItem('bloodmatch_auth', 'true');
-        localStorage.setItem('bloodmatch_auth_token', res.data.access_token);
-        const cleanName = cleanClinicianName(res.data.user?.full_name);
-        sessionStorage.setItem('bloodmatch_user_email', res.data.user?.email || email.trim());
-        sessionStorage.setItem('bloodmatch_user_name', cleanName);
-        const memberId = res.data.user?.member_id || ('BM-' + (res.data.user?.id || '9481NX01').replace(/-/g, '').slice(0, 8).toUpperCase());
-        sessionStorage.setItem('bloodmatch_member_id', memberId);
-        localStorage.setItem('bloodmatch_member_id', memberId);
-        localStorage.setItem('bloodmatch_user_email', res.data.user?.email || email.trim());
-        localStorage.setItem('bloodmatch_user_name', cleanName);
-        localStorage.setItem('bloodmatch_2fa_enabled', 'true');
-        sessionStorage.setItem('bloodmatch_2fa_enabled', 'true');
-
-        if (res.data.user?.phone) {
-          localStorage.setItem('bloodmatch_user_phone', res.data.user.phone);
-          sessionStorage.setItem('bloodmatch_user_phone', res.data.user.phone);
-        }
-        if (Array.isArray(res.data.user?.saved_phones)) {
-          const userKey = `bloodmatch_saved_phones_${(res.data.user?.email || email).trim().toLowerCase()}`;
-          localStorage.setItem(userKey, JSON.stringify(res.data.user.saved_phones));
-        }
-        if (Array.isArray(res.data.user?.verified_emails)) {
-          localStorage.setItem('bloodmatch_verified_emails', JSON.stringify(res.data.user.verified_emails));
-        }
-
-        if (res.data.user?.photo_url) {
-          const raw = res.data.user.photo_url;
-          const cacheBusted = raw.startsWith('data:') ? raw : `${raw}?v=${Date.now()}`;
-          localStorage.setItem('bloodmatch_user_avatar', cacheBusted);
-          sessionStorage.setItem('bloodmatch_user_avatar', cacheBusted);
-          window.dispatchEvent(new CustomEvent('user_avatar_updated', { detail: { photoUrl: cacheBusted } }));
-        }
-
+        persistLoginSession(res.data, email.trim(), true);
         navigate('/dashboard');
       } else {
         setTwoFactorError('Two-factor verification failed to issue access token.');
